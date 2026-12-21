@@ -3,7 +3,8 @@ using static StremioWT.Program;
 namespace StremioWT
 {
     // Essais automatiques sans interface, entre Windows et Linux :
-    //   --test-host [--lan]   héberge un salon et affiche « INVITE <code> »
+    //   --test-host [--lan] [--admin] [--quiet]   héberge un salon et affiche « INVITE <code> » ; --admin : mode
+    //                         hébergeur admin activé ; --quiet : pas de message « hello » dans le chat
     //   --test-join <code>    rejoint ce salon
     // Tout s'affiche sur la sortie d'erreur ; la config de l'utilisateur n'est pas modifiée.
     static class TestMode
@@ -35,7 +36,8 @@ namespace StremioWT
                 {
                     var (s, code, _) = Rooms.Host("Hote-" + os, args.Contains("--lan")).GetAwaiter().GetResult();
                     session = s;
-                    Console.Error.WriteLine("INVITE " + code);
+                    if (args.Contains("--admin")) session.SetAdmin(true);
+                    Console.Error.WriteLine("INVITE " + code + (args.Contains("--admin") ? " (mode admin)" : ""));
                 }
                 else session = Rooms.Join("Ami-" + os, args[join + 1]).GetAwaiter().GetResult();
                 session.ChatReceived += m => { if (!m.Mine) Console.Error.WriteLine("CHAT " + m.From + " : " + m.Text); };
@@ -46,7 +48,7 @@ namespace StremioWT
                     if (session.Members.Count <= seen) return;
                     seen = session.Members.Count;
                     Console.Error.WriteLine("MEMBRES " + string.Join(", ", session.Members));
-                    session.SendChat("hello from " + os, null);
+                    if (!args.Contains("--quiet")) session.SendChat("hello from " + os, null);
                 };
                 session.Run().GetAwaiter().GetResult();
             }

@@ -50,7 +50,7 @@ public class SyncService extends Service implements Room.Events {
 
     // Écrit dans le journal Android et dans le journal copiable (200 lignes au plus).
     static void log(String text) {
-        log(text);
+        Log.i(TAG, text);
         String line = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(new java.util.Date()) + " " + text;
         synchronized (journal) {
             journal.add(line);
@@ -84,6 +84,7 @@ public class SyncService extends Service implements Room.Events {
     boolean adminOn;            // seul l'hôte contrôle la lecture
     boolean bufferSent;
     long bufferingSince;
+    long gestureAt;             // dernier geste sur le téléphone pas encore envoyé au salon (0 : aucun)
     long tolerance = SEEK_EPS_SYNC, toleranceUntil;   // déplacements de Stremio imprécis (images clés)
     JSONObject pending;         // ordre reçu quand Stremio ne jouait rien encore
 
@@ -215,6 +216,10 @@ public class SyncService extends Service implements Room.Events {
         long now = SystemClock.elapsedRealtime();
         if (s != null && s.getState() == PlaybackState.STATE_BUFFERING) { if (bufferingSince == 0) bufferingSince = now; }
         else bufferingSince = 0;
+        // Geste de la personne (pas un ordre du salon) : il ne part qu'une fois Stremio stable. D'ici là, la synchro
+        // régulière de l'hôte ne doit pas l'annuler (une lecture relancée sur le téléphone était remise en pause).
+        if (expect == null && base != null && ready(s) && (playing(s) == base.paused || Math.abs(position(s) - base.now(now)) > JUMP_MS))
+            gestureAt = now;
         main.removeCallbacks(settle);
         main.postDelayed(settle, s != null && s.getState() == PlaybackState.STATE_BUFFERING ? BUFFER_MS : SETTLE_MS);
     }
@@ -385,6 +390,7 @@ public class SyncService extends Service implements Room.Events {
                     videoKey = key;
                 }
                 if (opening || (roomWaiting && sync)) return;
+                if (sync && !force && SystemClock.elapsedRealtime() - gestureAt < SETTLE_MS + 1000) return;   // geste en cours d'envoi
                 if (!ready(state())) { pending = m; return; }
                 boolean paused = "pause".equals(type) || (!"play".equals(type) && m.optBoolean("paused"));
                 if (!sync) info("play".equals(type) ? T.f("%s a repris la lecture", "%s resumed", from)
