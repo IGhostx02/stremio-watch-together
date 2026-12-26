@@ -64,6 +64,7 @@ Stremio n'a pas de soirée film à plusieurs, et partager son écran sur Discord
 - 🐢 **Alerte de source trop lente** : si le torrent de quelqu'un est trop lent, ou ne trouve aucun peer, tout le monde est prévenu et invité à choisir une source avec plus de seeds (ou Real-Debrid).
 - 🛟 **Résiste à un plantage de Stremio** : le salon reste ouvert, les amis sont prévenus, et un bouton **Relancer Stremio** vous remet en synchro.
 - 👑 **Contrôle de l'hôte** : un interrupteur, et seul l'hôte peut mettre pause, avancer ou changer d'épisode.
+- 📱 **Télécommande** : scanne le QR code à côté des participants (clique dessus pour l'agrandir) et contrôle ton Stremio depuis ton téléphone : lecture, pause, avance, volume, sous-titres, piste audio et chat. Pour tout le monde dans le salon, pas seulement l'hôte, et rien à installer sur le téléphone.
 - 👀 **La version de Stremio de chacun** à côté de son pseudo, avec un avertissement quand les versions n'ouvrent pas les torrents de la même façon.
 - 💬 **Chat avec émotes et GIF**, dans la fenêtre et par-dessus la vidéo (touche **T** dans Stremio).
 - 🛡️ **Les sources privées restent privées** : les liens Real-Debrid ou d'autres débrideurs ne sont jamais envoyés au salon. Les amis reçoivent l'épisode et choisissent leur propre source.
@@ -114,6 +115,7 @@ flowchart LR
 | | |
 |---|---|
 | 🙈 **Adresses IP** | Les amis passent par Cloudflare : personne dans le salon ne voit l'IP de l'hôte ni celle des autres. |
+| 📱 **Télécommande** | Le QR code contient une clé aléatoire qui ne contrôle que ton Stremio, jusqu'à la fin du salon. Elle n'apparaît jamais dans l'adresse envoyée à Cloudflare. Quiconque la scanne peut s'en servir, donc garde-la pour toi ; **Dissocier** coupe tous les téléphones et change le code. |
 | 🔒 **Liens de débrideur** | Les liens Real-Debrid et autres sources privées ne sont jamais partagés, seulement l'épisode. |
 | 🧾 **Sans compte** | Pas d'inscription, pas de connexion, rien de stocké sur vous sur un serveur. |
 | 💬 **Chat** | Texte simple (300 caractères max), 5 messages par 10 s. Les GIF ne viennent que de Giphy et Tenor : un lien ne peut pas servir à récupérer l'IP des spectateurs. |

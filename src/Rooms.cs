@@ -79,7 +79,7 @@ namespace StremioWT
             Console.WriteLine(L.T("Code d'invitation copié : colle-le à tes amis."));
             Remember(name, stremioExe);
             _ = Telemetry.Send("host", 1);
-            return (new Session($"http://127.0.0.1:{port}", room, name, true, stremioExe, relay), code, shortCode);
+            return (new Session($"http://127.0.0.1:{port}", room, name, true, stremioExe, relay) { PublicServer = publicUrl }, code, shortCode);
         }
 
         // Message à coller aux amis : le lien de téléchargement pour ceux qui n'ont pas l'appli, puis le code

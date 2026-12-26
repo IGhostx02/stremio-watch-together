@@ -24,6 +24,7 @@
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />
     <EmbeddedResource Include="Stremio\inject.js" LogicalName="inject.js" />
+    <EmbeddedResource Include="Remote\remote.html" LogicalName="remote.html" />
     <EmbeddedResource Include="assets\logo.png" LogicalName="logo.png" />
     <EmbeddedResource Include="assets\histo.png" LogicalName="histo.png" />
     <EmbeddedResource Include="assets\histo.ico" LogicalName="histo.ico" />

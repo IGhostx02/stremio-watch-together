@@ -242,7 +242,7 @@ namespace StremioWT
             session = s;
             var statusRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
             statusRow.Children.Add(statusDot); statusRow.Children.Add(statusText);
-            var statusCard = Card(statusRow, membersCaption, members);
+            var statusCard = Card(WithRemote(statusRow, membersCaption, members));
 
             Control inviteCard = null;
             if (s.IsHost)
@@ -335,6 +335,7 @@ namespace StremioWT
                 if (session.StremioDown && WindowState == WindowState.Minimized) ShowWindow();
             }
             membersCaption.Text = session.IsHost ? L.T("Participants · clique sur un pseudo pour ne plus l'attendre") : L.T("Participants");
+            RefreshRemote();
             members.Children.Clear();
             foreach (var name in session.Members.ToArray())
             {

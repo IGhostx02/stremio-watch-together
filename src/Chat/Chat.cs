@@ -69,6 +69,15 @@ namespace StremioWT
             return IsAllowedGif(t) ? t : null;
         }
 
+        // Auteur d'un message écrit sur la télécommande : « iGhost 📱 », ou « iGhost · 📱 Sam » pour le téléphone d'un ami.
+        public static string FromPhone(string from, string phone)
+        {
+            if (phone == null) return from;
+            phone = Regex.Replace(phone, @"[\p{C}\s]+", " ").Trim();
+            if (phone.Length > 24) phone = phone.Substring(0, 24).Trim();
+            return phone.Length == 0 ? from + " 📱" : from + " · 📱 " + phone;
+        }
+
         public static ChatMessage Sanitize(string from, object text, object gif)
         {
             var t = (text as string ?? "").Replace("\r", " ").Replace("\n", " ").Trim();

@@ -5,14 +5,17 @@ namespace StremioWT
         public event Action<ChatMessage> ChatReceived;
         DateTime lastChatSent = DateTime.MinValue;
 
-        public bool SendChat(string text, string gif)
+        // phone : message écrit sur la télécommande, « » pour le téléphone du propriétaire, sinon le nom donné par l'ami qui l'utilise.
+        public bool SendChat(string text, string gif, string phone = null)
         {
-            var msg = Chat.Sanitize(name, Chat.ApplyShortcuts(text ?? ""), gif);
+            var msg = Chat.Sanitize(Chat.FromPhone(name, phone), Chat.ApplyShortcuts(text ?? ""), gif);
             if (msg == null) return false;
             if ((DateTime.Now - lastChatSent).TotalMilliseconds < 700) return false;
             lastChatSent = DateTime.Now;
-            msg.Mine = true;
-            _ = Post(new Dictionary<string, object> { ["type"] = "chat", ["text"] = msg.Text, ["gif"] = msg.Gif });
+            msg.Mine = string.IsNullOrEmpty(phone);
+            var post = new Dictionary<string, object> { ["type"] = "chat", ["text"] = msg.Text, ["gif"] = msg.Gif };
+            if (phone != null) post["phone"] = phone;
+            _ = Post(post);
             ShowChat(msg);
             return true;
         }
@@ -38,6 +41,7 @@ namespace StremioWT
         void ShowChat(ChatMessage msg)
         {
             ChatReceived?.Invoke(msg);
+            ChatToPhones(msg);
             ToPage(new Dictionary<string, object> { ["type"] = "chat", ["from"] = msg.Mine ? L.T("toi") : msg.From, ["mine"] = msg.Mine, ["text"] = msg.Text, ["gif"] = msg.Gif });
         }
 

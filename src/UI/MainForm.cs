@@ -34,7 +34,7 @@ namespace StremioWT
         // Code long du salon : sert au lien d'invitation, même quand la case affiche le code court.
         string inviteLong = "";
         readonly Card adminCard = new Card(null) { Padding = new Padding(0) };
-        readonly Label membersCaption = new Label { Text = L.T("Participants"), AutoSize = true, ForeColor = Theme.Muted, Font = Theme.Small, BackColor = Theme.Card };
+        readonly Label membersCaption = new Label { Text = L.T("Participants"), AutoSize = false, AutoEllipsis = true, Height = 18, ForeColor = Theme.Muted, Font = Theme.Small, BackColor = Theme.Card };
         string[] shownMembers = new string[0];
         readonly Card chatCard = new Card(L.T("Chat"), Glyph.Chat);
 
@@ -203,14 +203,13 @@ namespace StremioWT
 
         void BuildSession()
         {
-            var statusCard = new Card(null) { Location = new Point(24, 104), Size = new Size(432, 150), Padding = new Padding(0) };
             statusDot.Location = new Point(14, 9);
             statusDot.BackColor = Color.Transparent;
             statusText.Location = new Point(38, 13);
             statusText.BackColor = Color.Transparent;
             statusCard.Controls.Add(membersCaption);
             membersCaption.Location = new Point(16, 46);
-            membersList.SetBounds(16, 66, 400, 76);
+            membersList.SetBounds(16, 66, 400, 88);
             membersList.Click += (s, e) =>
             {
                 int i = membersList.SelectedIndex;
@@ -219,8 +218,9 @@ namespace StremioWT
                 ActiveControl = null;
             };
             statusCard.Controls.AddRange(new Control[] { statusDot, statusText, membersList });
+            BuildRemote();
 
-            inviteCard.Location = new Point(24, 266);
+            inviteCard.Location = new Point(24, 278);
             inviteCard.Size = new Size(432, 150);
             // Le code (pour ceux qui ont déjà l'appli), puis le lien d'invitation, qui sert aussi aux autres :
             // la page leur fait télécharger l'appli, puis les fait entrer dans le salon.
@@ -235,23 +235,23 @@ namespace StremioWT
             var inviteHint = Dialogs.Text(L.T("Le lien fait aussi télécharger StremioWT aux amis qui ne l'ont pas."), Theme.Small, Theme.Muted, 16, 124, 400, 20);
             inviteCard.Controls.AddRange(new Control[] { inviteBox, copyButton, copyCode, inviteHint });
 
-            adminCard.Location = new Point(24, 428);
+            adminCard.Location = new Point(24, 440);
             adminCard.Size = new Size(432, 76);
             adminBox.SetBounds(16, 12, 400, 26);
             adminHint.SetBounds(78, 38, 342, 34);
             adminBox.CheckedChanged += (s, e) => { if (session != null && session.IsHost) session.SetAdmin(adminBox.Checked); };
             adminCard.Controls.AddRange(new Control[] { adminBox, adminHint });
 
-            chatCard.Location = new Point(24, 516);
-            chatCard.Size = new Size(432, 216);
-            chatFeed.SetBounds(16, 40, 404, 118);
-            chatInput.SetBounds(16, 166, 214, 36);
+            chatCard.Location = new Point(24, 528);
+            chatCard.Size = new Size(432, 204);
+            chatFeed.SetBounds(16, 40, 404, 106);
+            chatInput.SetBounds(16, 154, 214, 36);
             chatInput.Box.MaxLength = Chat.MaxText;
             new ToolTip().SetToolTip(sendButton, L.T("Envoyer"));
             chatInput.Width = 238;
-            emoteButton.SetBounds(260, 165, 44, 38);
-            gifButton.SetBounds(310, 165, 58, 38);
-            sendButton.SetBounds(374, 165, 46, 38);
+            emoteButton.SetBounds(260, 153, 44, 38);
+            gifButton.SetBounds(310, 153, 58, 38);
+            sendButton.SetBounds(374, 153, 46, 38);
             chatInput.Box.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; SendChat(); } };
             sendButton.Click += (s, e) => SendChat();
             emoteButton.Click += (s, e) =>
@@ -429,6 +429,7 @@ namespace StremioWT
                 membersList.Items.Clear();
                 foreach (var l in lines) membersList.Items.Add(l);
             }
+            RefreshRemote();
             membersList.Cursor = session.IsHost ? Cursors.Hand : Cursors.Default;
             membersCaption.Text = session.IsHost ? L.T("Participants · clique sur un pseudo pour ne plus l'attendre") : L.T("Participants");
             if (!session.IsHost)

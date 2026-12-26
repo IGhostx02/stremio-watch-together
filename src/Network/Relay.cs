@@ -4,7 +4,7 @@ namespace StremioWT
 {
     // Chaque participant a une boîte aux lettres. GET /r/SALON/poll attend (25 s max) qu'elle
     // contienne quelque chose puis la vide ; POST /r/SALON/send dépose un message chez les autres.
-    class Relay
+    partial class Relay
     {
         class Client
         {
@@ -71,13 +71,51 @@ namespace StremioWT
             return null;
         }
 
-        static async Task Respond(Stream s, string status, string body = "", string contentType = "text/plain; charset=utf-8")
+        static async Task Respond(Stream s, string status, string body = "", string contentType = "text/plain; charset=utf-8", string headers = "Access-Control-Allow-Origin: *\r\n")
         {
             var b = Encoding.UTF8.GetBytes(body);
-            var head = $"HTTP/1.1 {status}\r\nContent-Type: {contentType}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: {b.Length}\r\nConnection: close\r\n\r\n";
+            var head = $"HTTP/1.1 {status}\r\nContent-Type: {contentType}\r\nCache-Control: no-store\r\n{headers}Content-Length: {b.Length}\r\nConnection: close\r\n\r\n";
             var h = Encoding.ASCII.GetBytes(head);
             await s.WriteAsync(h, 0, h.Length);
             await s.WriteAsync(b, 0, b.Length);
+        }
+
+        // Corps de la requête, ou null s'il est vide, trop long ou incomplet.
+        static async Task<string> ReadBody(Stream s, Dictionary<string, string> headers, int max)
+        {
+            headers.TryGetValue("content-length", out var lenStr);
+            int.TryParse(lenStr, out var len);
+            if (len <= 0 || len > max) return null;
+            var buf = new byte[len];
+            for (int read = 0; read < len;)
+            {
+                int r = await s.ReadAsync(buf, read, len - read);
+                if (r == 0) return null;
+                read += r;
+            }
+            return Encoding.UTF8.GetString(buf);
+        }
+
+        // Attend du courrier (waiter null : rien à attendre) puis vide la boîte aux lettres.
+        async Task<string> Collect(Client c, TaskCompletionSource<bool> waiter)
+        {
+            if (waiter != null) await Task.WhenAny(waiter.Task, Task.Delay(PollHold));
+            lock (gate)
+            {
+                c.LastSeen = DateTime.UtcNow;
+                if (waiter != null && c.Waiter != waiter) return "[]";
+                var body = "[" + string.Join(",", c.Queue) + "]";
+                c.Queue.Clear();
+                c.Waiter = null;
+                c.Polling = false;
+                return body;
+            }
+        }
+
+        static void Deliver(Client c, string json)
+        {
+            if (c.Queue.Count < MaxQueue) c.Queue.Add(json);
+            c.Waiter?.TrySetResult(true);
         }
 
         async Task Handle(TcpClient tcp)
@@ -98,6 +136,8 @@ namespace StremioWT
                 var path = qi >= 0 ? target.Substring(0, qi) : target;
                 var query = (qi >= 0 ? target.Substring(qi + 1) : "").Split('&').Where(x => x.Contains('='))
                     .GroupBy(x => x.Substring(0, x.IndexOf('='))).ToDictionary(g => g.Key, g => Uri.UnescapeDataString(g.First().Substring(g.First().IndexOf('=') + 1).Replace('+', ' ')));
+                var remote = Regex.Match(path, @"^/r/([A-Za-z0-9]{3,16})/remote(-link|-push|-poll|-send)?$");
+                if (remote.Success) { await HandleRemote(s, method, remote.Groups[1].Value.ToUpperInvariant(), remote.Groups[2].Value, headers, query); return; }
                 var m = Regex.Match(path, @"^/r/([^/]+)/(poll|send)$");
                 if (!m.Success) { await Respond(s, path == "/" ? "200 OK" : "404 Not Found", "Stremio Watch Together relay\n"); return; }
                 var room = m.Groups[1].Value.ToUpperInvariant();
@@ -136,36 +176,15 @@ namespace StremioWT
                     }
                     if (full) { await Respond(s, "403 Forbidden", "salon plein"); return; }
                     if (joined) { Program.Log($"relay : {name} entre dans le salon {room}"); Broadcast(room, Presence(room, "join", name), null); }
-                    if (waiter != null) await Task.WhenAny(waiter.Task, Task.Delay(PollHold));
-                    string body;
-                    lock (gate)
-                    {
-                        if (waiter != null && c.Waiter != waiter) body = "[]";
-                        else
-                        {
-                            body = "[" + string.Join(",", c.Queue) + "]";
-                            c.Queue.Clear();
-                            c.Waiter = null;
-                            c.Polling = false;
-                        }
-                        c.LastSeen = DateTime.UtcNow;
-                    }
+                    var body = await Collect(c, waiter);
                     await Respond(s, "200 OK", body, "application/json; charset=utf-8");
                     return;
                 }
 
                 if (m.Groups[2].Value == "send" && method == "POST")
                 {
-                    headers.TryGetValue("content-length", out var lenStr);
-                    int.TryParse(lenStr, out var len);
-                    if (len <= 0 || len > 8192) { await Respond(s, "400 Bad Request", "bad length"); return; }
-                    var buf = new byte[len];
-                    for (int read = 0; read < len;)
-                    {
-                        int r = await s.ReadAsync(buf, read, len - read);
-                        if (r == 0) return;
-                        read += r;
-                    }
+                    var text = await ReadBody(s, headers, 8192);
+                    if (text == null) { await Respond(s, "400 Bad Request", "bad length"); return; }
                     Client sender;
                     lock (gate)
                     {
@@ -174,7 +193,7 @@ namespace StremioWT
                     }
                     if (sender == null) { await Respond(s, "403 Forbidden", "not in room"); return; }
                     Dictionary<string, object> msg;
-                    try { msg = Program.Json.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(buf)); }
+                    try { msg = Program.Json.Deserialize<Dictionary<string, object>>(text); }
                     catch { await Respond(s, "400 Bad Request", "bad json"); return; }
                     if (msg == null) { await Respond(s, "400 Bad Request", "bad msg"); return; }
                     var msgType = msg.TryGetValue("type", out var mt) ? mt as string : null;
@@ -223,8 +242,7 @@ namespace StremioWT
                 foreach (var c in list)
                 {
                     if (c.Id == exceptId) continue;
-                    if (c.Queue.Count < MaxQueue) c.Queue.Add(json);
-                    c.Waiter?.TrySetResult(true);
+                    Deliver(c, json);
                 }
             }
         }
@@ -245,6 +263,7 @@ namespace StremioWT
                     if (kv.Value.Count == 0) rooms.Remove(kv.Key);
                 }
             }
+            ReapPhones();
             foreach (var (room, name) in gone)
             {
                 Program.Log($"relay : {name} retiré du salon {room} (plus de nouvelles)");

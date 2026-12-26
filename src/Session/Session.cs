@@ -13,6 +13,7 @@ namespace StremioWT
         static readonly string[] PageTypes = { "open", "play", "pause", "seek", "need-sync" };
 
         public string Room { get; }
+        public string Name => name;
         public bool IsHost { get; }
         public bool Connected => connected;
         public IReadOnlyList<string> Members => members;
@@ -155,9 +156,10 @@ namespace StremioWT
                 OnShellInfo(msg.TryGetValue("from", out var inf) ? inf as string : null, msg.TryGetValue("shell", out var ins) ? ins as string : null);
                 return;
             }
+            if (type != null && type.StartsWith("remote-")) { OnRemote(type, msg); return; }
             if (type == "chat")
             {
-                var chat = Chat.Sanitize(msg.TryGetValue("from", out var cf) ? cf as string ?? "?" : "?",
+                var chat = Chat.Sanitize(Chat.FromPhone(msg.TryGetValue("from", out var cf) ? cf as string ?? "?" : "?", msg.TryGetValue("phone", out var cp) ? cp as string : null),
                     msg.TryGetValue("text", out var ct) ? ct : null, msg.TryGetValue("gif", out var cg) ? cg : null);
                 if (chat != null) ShowChat(chat);
                 return;
@@ -262,6 +264,7 @@ namespace StremioWT
                         if (ConnectedSince == null && !isHost) _ = Telemetry.Send("join");
                         if (ConnectedSince == null) ConnectedSince = DateTime.UtcNow;
                         AnnounceShell();
+                        _ = LinkRemote();
                         Console.WriteLine(everConnected ? "Reconnecté au salon." : $"Connecté au salon {room}. Laisse cette fenêtre ouverte pendant le film (tu peux la réduire).");
                         everConnected = true;
                         PushStatus();

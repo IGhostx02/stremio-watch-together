@@ -257,8 +257,9 @@
     const t = window.qt && window.qt.webChannelTransport;
     if (!t || t.__wtHooked || typeof t.send !== 'function') return;
     const origSend = t.send;
+    t.wtSend = s => origSend.call(t, s);
     t.send = function (s) {
-      try { onOut(JSON.parse(s)); } catch (e) {}
+      try { const m = JSON.parse(s); settings4.sent(t, m); onOut(m); } catch (e) {}
       return origSend.apply(this, arguments);
     };
     t.__wtHooked = true;
@@ -468,7 +469,148 @@
     }
   }, true));
 
+  // --- Télécommande sur téléphone ---------------------------------------------------------------
+  // Volume, sous-titres et audio du lecteur. Stremio 5 et Web : l'objet « video » de leur interface (React), le même que
+  // celui de leurs menus, donc les sous-titres des addons sont là aussi. Stremio 4 : mpv directement (pistes du fichier).
+  const settings5 = (() => {
+    let video = null, props = {};
+    const WANTED = ['volume', 'subtitlesTracks', 'selectedSubtitlesTrackId', 'extraSubtitlesTracks', 'selectedExtraSubtitlesTrackId', 'audioTracks', 'selectedAudioTrackId', 'mediaTitle'];
+    // Parcourt l'état des composants React au-dessus de la vidéo.
+    function search(test) {
+      const el = document.querySelector('[class*="video-container"]');
+      const key = el && Object.keys(el).find(k => k.startsWith('__reactFiber$'));
+      for (let f = key ? el[key] : null, n = 0; f && n < 40; f = f.return, n++)
+        for (const fiber of [f, f.alternate])
+          for (let h = fiber && fiber.memoizedState, i = 0; h && typeof h === 'object' && 'next' in h && i < 400; h = h.next, i++) {
+            const found = h.memoizedState && typeof h.memoizedState === 'object' && test(h.memoizedState);
+            if (found) return found;
+          }
+      return null;
+    }
+    const set = (propName, propValue) => video.dispatch({ type: 'setProp', propName, propValue });
+    function refresh() {
+      const v = search(s => s.current && typeof s.current.dispatch === 'function' && typeof s.current.on === 'function' && s.current);
+      if (!v || v === video) return !!v;
+      video = v; props = {};
+      const keep = (name, value) => { if (video === v) props[name] = value; };
+      v.on('propValue', keep);
+      v.on('propChanged', keep);
+      WANTED.forEach(propName => v.dispatch({ type: 'observeProp', propName }));
+      return true;
+    }
+    const list = name => Array.isArray(props[name]) ? props[name] : [];
+    return {
+      read() {
+        if (!refresh()) return null;
+        const row = extra => t => ({ id: t.id, extra, lang: t.lang, label: t.label });
+        return {
+          title: props.mediaTitle, volume: props.volume,
+          subtitles: list('subtitlesTracks').map(row(false)).concat(list('extraSubtitlesTracks').map(row(true))),
+          subtitle: props.selectedSubtitlesTrackId || props.selectedExtraSubtitlesTrackId,
+          audios: list('audioTracks').map(row(false)), audio: props.selectedAudioTrackId,
+        };
+      },
+      intro() {
+        const p = search(s => s.introOutro && s);
+        const i = p && p.introOutro.intro;
+        return i && typeof i.from === 'number' && typeof i.to === 'number' ? i : null;
+      },
+      volume: v => set('volume', v),
+      subtitle(t) { set('selectedSubtitlesTrackId', t && !t.extra ? t.id : null); set('selectedExtraSubtitlesTrackId', t && t.extra ? t.id : null); },
+      audio: t => set('selectedAudioTrackId', t.id),
+    };
+  })();
+
+  const settings4 = (() => {
+    const FIRST_ID = 1e9; // loin des numéros de Stremio : les réponses à nos commandes ne lui sont pas transmises
+    let props = {}, sample = null, transport = null, nextId = FIRST_ID;
+    const send = (ev, args) => { if (sample) transport.wtSend(JSON.stringify(Object.assign({}, sample, { id: nextId++, args: [ev, args] }))); };
+    return {
+      // Appelé pour chaque commande envoyée par Stremio 4 : la première sert de modèle aux nôtres.
+      sent(t, m) {
+        if (sample || !m || m.type !== 6 || !Array.isArray(m.args) || typeof t.onmessage !== 'function') return;
+        sample = { type: 6, object: m.object, method: m.method };
+        transport = t;
+        const original = t.onmessage;
+        t.onmessage = function (e) {
+          try {
+            const r = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+            if (r && r.type === 10 && r.id >= FIRST_ID) return;
+            const a = r && r.args;
+            if (Array.isArray(a) && a[0] === 'mpv-prop-change' && a[1]) props[a[1].name] = a[1].data;
+          } catch (x) {}
+          return original.apply(this, arguments);
+        };
+        setTimeout(() => ['volume', 'track-list', 'sid', 'aid'].forEach(p => send('mpv-observe-prop', p)), 0);
+      },
+      read() {
+        const tracks = type => (Array.isArray(props['track-list']) ? props['track-list'] : []).filter(t => t.type === type).map(t => ({ id: String(t.id), lang: t.lang, label: t.title }));
+        const id = v => v && v !== 'no' ? String(v) : null;
+        return sample && { volume: props.volume, subtitles: tracks('sub'), subtitle: id(props.sid), audios: tracks('audio'), audio: id(props.aid) };
+      },
+      intro: () => null,
+      volume(v) { send('mpv-set-prop', ['mute', 'no']); send('mpv-set-prop', ['volume', v]); },
+      subtitle: t => send('mpv-set-prop', ['sid', t ? t.id : 'no']),
+      audio: t => send('mpv-set-prop', ['aid', t.id]),
+    };
+  })();
+  const playerSettings = V5 ? settings5 : settings4;
+
+  const MAX_TRACKS = 200;
+  // Un addon peut donner l'adresse du fichier comme libellé (parfois avec une clé privée) : jamais envoyée aux téléphones.
+  const trackLabel = t => /:\/\//.test(t.label || '') ? '' : String(t.label || '').slice(0, 60);
+  const trackLang = t => String(t.lang || '').slice(0, 24);
+  const trackList = (tracks, selected) => {
+    const rows = tracks.map((t, i) => ({ i, lang: trackLang(t), label: trackLabel(t), on: t.id === selected }));
+    return rows.filter((r, i) => i < MAX_TRACKS || r.on);
+  };
+  const introNow = time => { const i = playerSettings.intro(); return i && time >= i.from && time < i.to ? i : null; };
+
+  // Tout ce que la télécommande affiche, ou null sans vidéo en cours.
+  W.remoteState = () => {
+    const s = W.state();
+    if (!s) return null;
+    let p = null, intro = null;
+    try { p = playerSettings.read(); intro = introNow(s.time); } catch (e) { debug('télécommande : ' + e.message); }
+    return {
+      paused: s.paused, time: s.time, length: s.length, intro: !!intro,
+      title: String((p && p.title) || '').slice(0, 120), volume: p && typeof p.volume === 'number' ? Math.round(p.volume) : null,
+      tracks: { subtitles: p ? trackList(p.subtitles, p.subtitle) : [], audio: p ? trackList(p.audios, p.audio) : [] },
+    };
+  };
+
+  // Pause, lecture, déplacement : comme un clic dans Stremio, donc partagé avec le salon (et refusé en mode hébergeur admin).
+  function remotePlayback(type, time) {
+    const d = device();
+    if (adminLock) return blocked();
+    const seek = type === 'seek';
+    if (seek) time = Math.max(0, Math.min(time, d.length - 1000));
+    applying = true;
+    try { if (seek) d.time = time; else d.paused = type === 'pause'; } finally { applying = false; }
+    toNode(Object.assign({ type, time: seek ? time : d.time || 0 }, seek ? { paused: !!d.paused } : {}, ids()));
+  }
+
+  function remoteCommand(c) {
+    const s = W.state();
+    if (!s) return;
+    if (c.type === 'play' || c.type === 'pause') { if (s.paused !== (c.type === 'pause')) remotePlayback(c.type); return; }
+    if (c.type === 'seek') {
+      const to = typeof c.by === 'number' ? s.time + c.by : c.to;
+      if (Number.isFinite(to)) remotePlayback('seek', to);
+      return;
+    }
+    if (c.type === 'skip-intro') { const i = introNow(s.time); if (i) remotePlayback('seek', i.to); return; }
+    const p = playerSettings.read();
+    if (!p) return;
+    if (c.type === 'volume' && Number.isFinite(c.value)) return playerSettings.volume(Math.max(0, Math.min(100, Math.round(c.value))));
+    // La liste a pu changer depuis l'affichage sur le téléphone : on vérifie que c'est bien la même piste.
+    const pick = list => { const t = list[c.i]; return t && trackLang(t) === c.lang && trackLabel(t) === c.label ? t : null; };
+    if (c.type === 'subtitles') { const t = c.i === -1 ? null : pick(p.subtitles); if (t || c.i === -1) playerSettings.subtitle(t); }
+    if (c.type === 'audio') { const t = pick(p.audios); if (t) playerSettings.audio(t); }
+  }
+
   W.onNode = msg => {
+    if (msg.type === 'remote') { try { remoteCommand(msg.command); } catch (e) { debug('télécommande : ' + e.message); } return; }
     if (msg.type === 'status') { W.inRoom = true; return setStatus(msg); }
     if (msg.type === 'toast') return toast(msg.text);
     if (msg.type === 'chat') return addChatLine(msg.from, msg.text, msg.gif, msg.mine);
