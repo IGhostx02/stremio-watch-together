@@ -64,7 +64,7 @@ Stremio has no watch party. Screen sharing on Discord kills the quality and the 
 - 🐢 **Slow source alert**: if someone's torrent is too slow, or finds no peers at all, everyone is told to pick a source with more seeds (or Real-Debrid).
 - 🛟 **Survives a Stremio crash**: the room stays open, friends are told, and a **Restart Stremio** button brings you back in sync.
 - 👑 **Host controls**: one switch and only the host can pause, seek or change episode.
-- 📱 **Phone remote**: scan the QR code next to the participants (click it to enlarge) and control your own Stremio from your phone: play, pause, seek, volume, subtitles, audio track and chat. Works for everyone in the room, not only the host, with nothing to install on the phone.
+- 📱 **Phone remote**: scan the QR code next to the participants (click it to enlarge) and control your own Stremio from your phone: play, pause, seek, volume, subtitles, audio track, and chat with GIFs. Works for everyone in the room, not only the host, with nothing to install on the phone.
 - 👀 **See everyone's Stremio version** next to their name, with a heads-up when versions don't open torrents the same way.
 - 💬 **Chat with emotes and GIFs**, in the window and right over the video (press **T** in Stremio).
 - 🛡️ **Private sources stay private**: Real-Debrid and other debrid links are never sent to the room. Friends get the episode and pick their own source.
@@ -115,7 +115,7 @@ flowchart LR
 | | |
 |---|---|
 | 🙈 **IP addresses** | Friends connect through Cloudflare. Nobody in the room sees the host's IP or each other's. |
-| 📱 **Phone remote** | The QR code holds a random key that only controls your own Stremio, and only until the room closes. It never appears in the address sent to Cloudflare. Anyone who scans it can use it, so keep it to yourself; **Unlink** cuts every phone and makes a new code. |
+| 📱 **Phone remote** | The QR code holds a random key that only controls your own Stremio, and only until the room closes. It never appears in the address sent to Cloudflare. Anyone who scans it can use it, so keep it to yourself; **Unlink** cuts every phone and makes a new code. The page loads nothing from outside except the movie artwork (metahub, like the diary) and chat GIFs. |
 | 🔒 **Debrid links** | Links from Real-Debrid and other private sources are never shared. Only the episode is. |
 | 🧾 **No account** | No sign-up, no login, nothing stored about you on any server. |
 | 💬 **Chat** | Plain text only (300 characters max), 5 messages per 10 s. GIFs are only shown from Giphy and Tenor, so a link can't be used to grab viewers' IPs. |

@@ -20,9 +20,10 @@ namespace StremioWT
         const int MaxPhoneCommands = 40; // par téléphone et par 10 s
         readonly Dictionary<string, PhoneLink> links = new Dictionary<string, PhoneLink>();
 
-        // Pas d'accès depuis d'autres sites, et rien d'extérieur chargé par la page.
+        // Pas d'accès depuis d'autres sites. Rien d'extérieur dans la page, sauf des images : les GIF du chat (mêmes serveurs que
+        // Chat.IsAllowedGif) et l'illustration du film (le serveur déjà utilisé pour les affiches du journal).
         const string RemoteHeaders = "Referrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n" +
-            "Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'\r\n";
+            "Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src https://*.giphy.com https://media.tenor.com https://c.tenor.com https://live.metahub.space; base-uri 'none'; form-action 'none'\r\n";
 
         async Task HandleRemote(Stream s, string method, string room, string action, Dictionary<string, string> headers, Dictionary<string, string> query)
         {

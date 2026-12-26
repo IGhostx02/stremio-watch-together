@@ -85,8 +85,24 @@ namespace StremioWT
             var type = command.TryGetValue("type", out var t) ? t as string : null;
             if (type == "chat")
             {
-                if (!SendChat(command.TryGetValue("text", out var text) ? text as string : "", null, owner ? "" : phoneName))
+                // Un GIF choisi dans la liste, ou un lien Giphy collé dans le message.
+                var text = command.TryGetValue("text", out var ct) ? ct as string ?? "" : "";
+                var gif = (command.TryGetValue("gif", out var cg) ? cg as string : null) ?? Chat.GifFromLink(text);
+                if (!SendChat(gif != null ? "" : text, gif, owner ? "" : phoneName))
                     _ = PostRemote("push", new Dictionary<string, object> { ["type"] = "slow-down" });
+                return;
+            }
+            if (type == "gif-search")
+            {
+                // Comme dans Stremio, c'est l'appli qui cherche. Chaque téléphone reconnaît sa réponse à son numéro.
+                _ = Task.Run(async () =>
+                {
+                    using (var cts = new CancellationTokenSource(10000))
+                    {
+                        var reply = await FindGifs(command, cts.Token) ?? new Dictionary<string, object> { ["type"] = "gifs", ["id"] = command["id"], ["error"] = true };
+                        await PostRemote("push", reply);
+                    }
+                });
                 return;
             }
             if (type == "lock")
@@ -122,7 +138,7 @@ namespace StremioWT
 
         void ChatToPhones(ChatMessage msg)
         {
-            var line = new Dictionary<string, object> { ["from"] = msg.From, ["mine"] = msg.Mine, ["text"] = string.IsNullOrEmpty(msg.Text) ? "GIF" : msg.Text };
+            var line = new Dictionary<string, object> { ["from"] = msg.From, ["mine"] = msg.Mine, ["system"] = msg.System, ["text"] = msg.Text, ["gif"] = msg.Gif };
             lock (phoneChat)
             {
                 phoneChat.Add(line);

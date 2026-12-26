@@ -136,8 +136,10 @@ namespace StremioWT.Tests
             Assert.Contains("lang=\"de\"", html);
             Assert.DoesNotContain("__WT_", html);
             Assert.DoesNotContain("http://", html);
-            Assert.DoesNotContain("https://", html);
-            Assert.Contains("default-src 'none'", res.Headers.GetValues("Content-Security-Policy").Single());
+            Assert.DoesNotContain("src=\"", html); // ni script, ni police, ni image chargés d'ailleurs par la page elle-même
+            var policy = res.Headers.GetValues("Content-Security-Policy").Single();
+            Assert.Contains("default-src 'none'", policy);
+            Assert.Contains("connect-src 'self'", policy);
             Assert.False(res.Headers.Contains("Access-Control-Allow-Origin"));
         }
 

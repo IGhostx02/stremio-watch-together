@@ -27,15 +27,22 @@ namespace StremioWT
         {
             gifSearch?.Cancel();
             var cts = gifSearch = new CancellationTokenSource();
+            var reply = await FindGifs(msg, cts.Token);
+            if (reply != null && !cts.IsCancellationRequested) ToPage(reply);
+        }
+
+        // Réponse à une recherche de GIF venue de Stremio ou d'un téléphone ; null si elle a été remplacée par une autre.
+        static async Task<Dictionary<string, object>> FindGifs(Dictionary<string, object> msg, CancellationToken token)
+        {
             var reply = new Dictionary<string, object> { ["type"] = "gifs", ["id"] = msg.TryGetValue("id", out var id) ? id : 0 };
             try
             {
-                var list = await Chat.SearchGifs(msg.TryGetValue("q", out var q) ? (q as string ?? "").Trim() : "", cts.Token);
+                var list = await Chat.SearchGifs(msg.TryGetValue("q", out var q) ? (q as string ?? "").Trim() : "", token);
                 if (list == null) reply["off"] = true; else reply["results"] = list;
             }
-            catch (OperationCanceledException) { return; }
+            catch (OperationCanceledException) { return null; }
             catch { reply["error"] = true; }
-            if (!cts.IsCancellationRequested) ToPage(reply);
+            return reply;
         }
 
         void ShowChat(ChatMessage msg)

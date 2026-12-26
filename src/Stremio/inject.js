@@ -504,11 +504,15 @@
         if (!refresh()) return null;
         const row = extra => t => ({ id: t.id, extra, lang: t.lang, label: t.label });
         return {
-          title: props.mediaTitle, volume: props.volume,
+          volume: props.volume,
           subtitles: list('subtitlesTracks').map(row(false)).concat(list('extraSubtitlesTracks').map(row(true))),
           subtitle: props.selectedSubtitlesTrackId || props.selectedExtraSubtitlesTrackId,
           audios: list('audioTracks').map(row(false)), audio: props.selectedAudioTrackId,
         };
+      },
+      name() {
+        const p = search(s => 'introOutro' in s && s.metaItem && s.metaItem.type === 'Ready' && s);
+        return (p && p.metaItem.content.name) || props.mediaTitle;
       },
       intro() {
         const p = search(s => s.introOutro && s);
@@ -548,6 +552,7 @@
         const id = v => v && v !== 'no' ? String(v) : null;
         return sample && { volume: props.volume, subtitles: tracks('sub'), subtitle: id(props.sid), audios: tracks('audio'), audio: id(props.aid) };
       },
+      name: () => '',
       intro: () => null,
       volume(v) { send('mpv-set-prop', ['mute', 'no']); send('mpv-set-prop', ['volume', v]); },
       subtitle: t => send('mpv-set-prop', ['sid', t ? t.id : 'no']),
@@ -570,11 +575,15 @@
   W.remoteState = () => {
     const s = W.state();
     if (!s) return null;
-    let p = null, intro = null;
-    try { p = playerSettings.read(); intro = introNow(s.time); } catch (e) { debug('télécommande : ' + e.message); }
+    let p = null, intro = null, name = '';
+    try { p = playerSettings.read(); name = playerSettings.name(); intro = introNow(s.time); } catch (e) { debug('télécommande : ' + e.message); }
+    // Identifiant IMDb pour l'illustration, saison et épisode : « #/player/series/tt0903747/tt0903747:1:2 ».
+    const [, , , id, video] = videoKey(location.hash).split('/').map(dec);
+    const [, season, episode] = /^tt\d+:(\d+):(\d+)$/.exec(video || '') || [];
     return {
       paused: s.paused, time: s.time, length: s.length, intro: !!intro,
-      title: String((p && p.title) || '').slice(0, 120), volume: p && typeof p.volume === 'number' ? Math.round(p.volume) : null,
+      title: /:\/\//.test(name || '') ? '' : String(name || '').slice(0, 120), imdb: /^tt\d+$/.test(id || '') ? id : null,
+      season: season ? +season : null, episode: episode ? +episode : null, volume: p && typeof p.volume === 'number' ? Math.round(p.volume) : null,
       tracks: { subtitles: p ? trackList(p.subtitles, p.subtitle) : [], audio: p ? trackList(p.audios, p.audio) : [] },
     };
   };
